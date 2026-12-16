@@ -3,12 +3,16 @@
 # treehousetim/document
 A generic document class used to create structured data objects.  One use for this is to create objects that conform to an API request or response.
 
+## Requirements
+
+PHP 8.5 or later. Version 1.0.8 is the last release for older PHP versions; Composer installs it automatically on PHP 7 and 8.0 to 8.4.
+
 ## Installing
 
 `composer require treehousetim/document`
 
 ## Using
-After installing, create your own class that extends `treehousetim\document`.
+After installing, create your own class that extends `treehousetim\document\document`.
 Add all your properties as protected and implement the abstract methods.
 
 ### Remapping GET or POST arrays into a document class
@@ -25,9 +29,18 @@ Pass in a map array in the format `['incomingDataArrayKey' => 'documentClassFiel
 ### Abstract Methods
 
 ```php
+#[\ReturnTypeWillChange]
 abstract public function jsonSerialize();
 ```
 Return a structure that makes sense for your document.  This method is called automatically if you json_encode an instance of your class.
+
+Declare it in your class with a `mixed` return type (or a narrower one such as `array`):
+
+```php
+public function jsonSerialize() : mixed
+```
+
+The abstract method declares no return type on purpose: adding `: mixed` to it would be a fatal error for existing subclasses that declare none. `#[\ReturnTypeWillChange]` keeps PHP from reporting a deprecation for it.
 
 ```php
 abstract protected function validate()
@@ -51,12 +64,12 @@ $name = (new personName())
 	->last( 'Bunny' )
 	->full( 'The Easter Bunny' );
 
-$customer = new (customer() )
+$customer = (new customer())
 	->name( $name );
 
 // or create sub documents inline
 
-$customer = new (customer() )
+$customer = (new customer())
 	->name( (new personName())
 		->first( 'Easter' )
 		->last( 'Bunny' )
@@ -70,7 +83,11 @@ $customer = new (customer() )
 ```
 
 ### Setting sub documents
-You should always write a setter method to enforce the type of the sub document (if using PHP 7.4 or later, you can specify type on the class declaration).
+You should always write a setter method to enforce the type of the sub document. You can also type the property itself; make it nullable with a default, because an uninitialized typed property can't be read:
+
+```php
+protected ?personName $name = null;
+```
 
 *see example at the bottom of this README*
 
@@ -98,7 +115,7 @@ class aDocument extends \treehousetim\document\document
 		return parent::type( $type );
 	}
 	//------------------------------------------------------------------------
-	public function jsonSerialize()
+	public function jsonSerialize() : mixed
 	{
 		$this->validate();
 		return $this->getFieldArray( 'type' );
@@ -118,7 +135,7 @@ class arrayDocument extends \treehousetim\document\document
 {
 	protected $name = array();
 
-	public function jsonSerialize ()
+	public function jsonSerialize() : mixed
 	{
 		$this->validate();
 		return $this->getFieldArray( 'name' );
@@ -219,7 +236,7 @@ The code thrown is `Exception::missingData`
 If the property does not exist, you will receive an exception with a code `Exception::noSuchProperty`.  If the property has not been set, you will receive an exception code `Exception::missingData`.
 
 ### ->validateSubDocument( $name )
-You can validate a sub document using this method.  Internally, `->validateRequired` is called first. Then if the class property is not a document subclass, you will receive an exception code `Exception::wrontType`.
+You can validate a sub document using this method.  Internally, `->validateRequired` is called first. Then if the class property is not a document subclass, you will receive an exception code `Exception::wrongType`. If the property is an array, each item must be a document subclass, and each one is validated.
 
 If both previous conditions pass, ->validate is called on the property, which is another document class and may throw other exceptions from its validation function.
 
@@ -233,6 +250,22 @@ The code thrown is `Exception::disallowedValue`
 The suggestion is made to implement a setter function for any values you want to set using this validation function.  Before you set the value on the document class you would call this validation function.  This will protect your document object from ever having wrong values set on it.
 
 **Set Example Above**
+
+### ->validateHasValue( string ...$names )
+Validates that each property has been set, is not null and is not empty (`== ''`).
+
+The code thrown is `Exception::missingData` if the property has not been set or is null, and `Exception::noValue` if it is empty.
+
+### ->validateInteger( ...$names )
+Validates that each property is an integer, or a string holding a whole number. Empty strings and booleans fail.
+
+### ->validateAlpha( ...$names )
+Validates that each property contains only letters and whitespace. An empty or null value passes.
+
+### ->validateAlphaNumeric( ...$names )
+Validates that each property contains only letters, digits and whitespace. An empty or null value passes.
+
+The code thrown by these three is `Exception::disallowedValue`. They return the document, so calls can be chained.
 
 ### ->validateNotNull( string ...$names )
 Validates that a property exists and is not equal to null. `!== null`
@@ -261,10 +294,12 @@ class Exception extends \LogicException
 ```
 
 ## Testing the code base
-If you have cloned this repository, you can run the tests.
+If you have cloned this repository, you can run the tests. They need PHP 8.5 and use PHPUnit 13.
 
 1. Install test dependencies: `composer install`
 2. Run tests: `composer test`
+
+The test configuration fails the run on any PHP deprecation, notice or warning, so a new PHP version's deprecations show up as failures.
 
 ---
 
@@ -283,7 +318,7 @@ class customer extends \treehousetim\document\document
 	protected $postal_code;
 	protected $email;
 
-	public function jsonSerialize ()
+	public function jsonSerialize() : mixed
 	{
 		$this->validate();
 		return $this->getFieldArray(
@@ -324,7 +359,7 @@ class personName extends \treehousetim\document\document
 	protected $last;
 	protected $full;
 
-	public function jsonSerialize()
+	public function jsonSerialize() : mixed
 	{
 		return $this->getFieldArray(
 			'first',
@@ -413,7 +448,8 @@ class Names
 
 	public function __call( $name, $args )
 	{
-		$this->${name} = $args[0];
+		$this->{$name} = $args[0];
+		return $this;
 	}
 	//------------------------------------------------------------------------
 	public function get_first_name() : string
@@ -445,6 +481,17 @@ $model = $nameDoc->asClassWithFuncs( NameModel::class );
 protected function optionalFieldOut( $fieldName, array &$out )
 protected function fieldOutIfSet( $name, array &$out )
 protected function getFieldArray( string ...$fields ) : array
+protected function markValueSet( $name ) : self
+protected function validateRequired( string ...$names )
+protected function validateHasValue( string ...$names )
+protected function validateNotNull( string ...$names )
+protected function validateSubDocument( string ...$names )
+protected function validateArrayOfSubDocuments( string $name, array $arr )
+protected function validateInteger( ...$names ) : self
+protected function validateAlpha( ...$names ) : self
+protected function validateAlphaNumeric( ...$names ) : self
+protected function validateValueInList( string $name, string $value, array $list )
+public function setFromMappedArray( array $map, array $data )
 public function doValidate()
 public function dataArray() : array
 public function dataObject() : \stdClass

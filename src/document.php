@@ -4,6 +4,8 @@ abstract class document implements \jsonSerializable
 {
 	private $_doc_set_values = [];
 
+	// no return type: adding : mixed would be a fatal error for subclasses that declare none
+	#[\ReturnTypeWillChange]
 	abstract public function jsonSerialize ();
 	abstract protected function validate();
 	//------------------------------------------------------------------------
@@ -145,7 +147,7 @@ abstract class document implements \jsonSerializable
 	{
 		foreach( $names as $name )
 		{
-			if( ! preg_match( '/^[a-z\s]*$/i', $this->{$name} ) )
+			if( ! preg_match( '/^[a-z\s]*$/i', (string)$this->{$name} ) )
 			{
 				throw new Exception( $name . ':: Disallowed Value (' . print_r( $this->{$name}, true ) . ') (not alpha) on ' . get_class( $this ), Exception::disallowedValue );
 			}
@@ -157,7 +159,7 @@ abstract class document implements \jsonSerializable
 	{
 		foreach( $names as $name )
 		{
-			if( ! preg_match( '/^[0-9a-z\s]*$/i', $this->{$name} ) )
+			if( ! preg_match( '/^[0-9a-z\s]*$/i', (string)$this->{$name} ) )
 			{
 				throw new Exception( $name . ':: Disallowed Value (' . print_r( $this->{$name}, true ) . ') (not alphanumeric) on ' . get_class( $this ), Exception::disallowedValue );
 			}
